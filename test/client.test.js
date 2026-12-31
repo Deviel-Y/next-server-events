@@ -398,6 +398,41 @@ test("an error in one onMessage does not stop the others", async (t) => {
   assert.deepEqual(errors, [error]);
 });
 
+test("onMessageError gets the error and the message", async (t) => {
+  const reported = [];
+  const { reportError } = globalThis;
+  globalThis.reportError = (error) => reported.push(error);
+  t.after(() => (globalThis.reportError = reportError));
+
+  const error = new Error("broken onMessage");
+  const handlerError = new Error("broken onMessageError");
+  const got = [];
+  const onMessage = () => {
+    throw error;
+  };
+
+  await render("/a", {
+    onMessage,
+    onMessageError: (...args) => got.push(args),
+  });
+  const [source] = FakeEventSource.all;
+  await act(() => source.message(1));
+  assert.deepEqual(got, [[error, 1]]);
+  assert.deepEqual(reported, []);
+
+  // a new function is used without a new connection
+  await render("/a", {
+    onMessage,
+    onMessageError: () => {
+      throw handlerError;
+    },
+  });
+  await act(() => source.message(2));
+  assert.equal(FakeEventSource.all.length, 1);
+  assert.equal(got.length, 1);
+  assert.deepEqual(reported, [handlerError]);
+});
+
 test("json: false gives the text as it is", async () => {
   const got = [];
   const onMessage = (text) => got.push(text);

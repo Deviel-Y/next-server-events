@@ -8,8 +8,8 @@ import { subscribe, type ConnectionState } from "./connection.js";
  * `withCredentials` share one connection inside a browser tab.
  *
  * @param url The address of the route that returns `sseResponse`.
- * @param options Optional settings: `event`, `json`, `onMessage`, `pause`
- * and `withCredentials`.
+ * @param options Optional settings: `event`, `json`, `onMessage`,
+ * `onMessageError`, `pause` and `withCredentials`.
  * @returns The newest message (`data`), the connection status (`state`) and a
  * function that starts a new connection (`reconnect`).
  *
@@ -24,6 +24,7 @@ export const useSSE = <T>(
     event = "message",
     json = true,
     onMessage,
+    onMessageError,
   }: Options<T> = {},
 ): Output<T> => {
   const [data, setData] = useState<T | null>(null);
@@ -40,8 +41,11 @@ export const useSSE = <T>(
 
   // a new function on every render must not reconnect
   const latestOnMessage = useRef(onMessage);
+  const latestOnMessageError = useRef(onMessageError);
+
   useEffect(() => {
     latestOnMessage.current = onMessage;
+    latestOnMessageError.current = onMessageError;
   });
 
   useEffect(() => {
@@ -56,10 +60,18 @@ export const useSSE = <T>(
       ({ state, data, isNew, lastId }) => {
         last.current = { key, id: lastId };
         setState(state);
+
         if (data === undefined) return;
         setData(data);
         setDataKey(key);
-        if (isNew) latestOnMessage.current?.(data);
+
+        if (!isNew) return;
+        try {
+          latestOnMessage.current?.(data);
+        } catch (error) {
+          if (!latestOnMessageError.current) throw error; // goes to reportError
+          latestOnMessageError.current(error, data);
+        }
       },
     );
 
@@ -87,6 +99,8 @@ type Options<T> = {
   json?: boolean;
   /** Runs one time for each new message. */
   onMessage?: (data: T) => void;
+  /** Runs when `onMessage` throws an error. Gets the error and the message. */
+  onMessageError?: (error: unknown, data: T) => void;
 };
 type Output<T> = {
   data: T | null;

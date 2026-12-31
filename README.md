@@ -192,6 +192,7 @@ Always compare with `null`, because `0`, `""` and `false` are real messages. If 
 | Option            | Default                 | What it does                                        |
 | ----------------- | ----------------------- | --------------------------------------------------- |
 | `onMessage`       | none                    | A function that runs one time for each new message  |
+| `onMessageError`  | none                    | A function that runs when `onMessage` throws an error |
 | `pause`           | `false`                 | Stops the connection while it is `true`             |
 | `event`           | messages without a name | Receives only messages with this name               |
 | `json`            | `true`                  | Set it to `false` to receive plain text             |
@@ -212,6 +213,23 @@ useSSE<string>("/api/chat", {
 ```
 
 It gets only the messages that arrive while the component is connected. It does not get older messages.
+
+### Errors in `onMessage`
+
+If your `onMessage` throws an error, `onMessageError` gets the error and the message:
+
+```tsx
+useSSE<Order>("/api/orders", {
+  onMessage: (order) => addToChart(order.customer.name), // your own function
+  onMessageError: (error, order) => {
+    console.error("This order failed:", order, error);
+  },
+});
+```
+
+- Without `onMessageError`, the browser shows the error in the console.
+- Other components on the same connection still get the message.
+- It does not get errors from an `async` `onMessage`, from the connection, or from messages that are not valid JSON.
 
 ### Pause
 
