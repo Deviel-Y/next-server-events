@@ -363,6 +363,41 @@ test("onMessage works on a shared connection", async () => {
   assert.deepEqual(got, { x: [1, 2], y: [2], like: [3] });
 });
 
+test("an error in one onMessage does not stop the others", async (t) => {
+  const errors = [];
+  const { reportError } = globalThis;
+  globalThis.reportError = (error) => errors.push(error);
+  t.after(() => (globalThis.reportError = reportError));
+
+  const error = new Error("broken onMessage");
+  const got = [];
+  let good;
+  const Bad = () => {
+    useSSE("/a", {
+      onMessage: () => {
+        throw error;
+      },
+    });
+    return null;
+  };
+  const Good = () => {
+    good = useSSE("/a", { onMessage: (data) => got.push(data) });
+    return null;
+  };
+
+  // the broken one must come first
+  await act(() =>
+    root.render([
+      createElement(Bad, { key: "bad" }),
+      createElement(Good, { key: "good" }),
+    ]),
+  );
+  await act(() => FakeEventSource.all[0].message(1));
+  assert.deepEqual(got, [1]);
+  assert.equal(good.data, 1);
+  assert.deepEqual(errors, [error]);
+});
+
 test("json: false gives the text as it is", async () => {
   const got = [];
   const onMessage = (text) => got.push(text);

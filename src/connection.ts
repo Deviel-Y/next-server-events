@@ -42,7 +42,14 @@ const saveNewest = (connection: Connection, event: string, json: boolean) => {
   source.addEventListener(event, (message: MessageEvent) => {
     if (message.lastEventId) connection.lastId = message.lastEventId;
     data.set(dataKey, json ? JSON.parse(message.data) : message.data);
-    listeners.forEach((notify) => notify(dataKey));
+    listeners.forEach((notify) => {
+      // an error in one onMessage must not stop the other components
+      try {
+        notify(dataKey);
+      } catch (error) {
+        reportError(error);
+      }
+    });
   });
   return dataKey;
 };
