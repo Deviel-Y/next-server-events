@@ -38,6 +38,9 @@ export function GET() {
     return () => clearInterval(timer);
   });
 }
+
+// Do not remove this line. See "HEAD requests" below
+export const HEAD = () => new Response(null);
 ```
 
 ### 2. Receive messages in the browser
@@ -120,6 +123,18 @@ return sseResponse(async (send) => {
 - If the setup fails, the connection breaks, and the browser connects again.
 
 Do you want to send an error like 500 when something fails? Then use `await` before `sseResponse`, not inside it. See [Login and private data](#login-and-private-data) for an example.
+
+### HEAD requests
+
+Some tools, like uptime monitors, send a `HEAD` request to check your route. If your route has no `HEAD` function, Next.js runs `GET` instead. Then the cleanup function does not run, and your timers and listeners do not stop.
+
+**Add a `HEAD` function to every route that uses `sseResponse`:**
+
+```ts
+export const HEAD = () => new Response(null);
+```
+
+If your route checks the user, see [Login and private data](#login-and-private-data).
 
 ### Slow clients
 
@@ -327,6 +342,15 @@ export async function GET(request: Request) {
 ```
 
 **Do not forget the `request.signal.aborted` line** when you use `await` before `sseResponse`. The user can leave during the `await`. Without this line, the cleanup function never runs, and your timers and listeners do not stop.
+
+Check the user in `HEAD` too, so it gives the same status as `GET`. See [HEAD requests](#head-requests):
+
+```ts
+export async function HEAD() {
+  const session = await getSession(); // your own function
+  return new Response(null, { status: session ? 200 : 401 });
+}
+```
 
 ### Cookies on another origin
 
